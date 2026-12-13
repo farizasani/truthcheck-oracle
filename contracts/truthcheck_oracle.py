@@ -33,7 +33,9 @@ class Dispute:
     evidence: str
     source_url: str
     has_resolved: bool
-    winner: int  # 0 = Claim A, 1 = Claim B, -1 = cannot decide
+    # Stored as u256 because GenVM storage does not support plain int:
+    # 0 = Claim A, 1 = Claim B, 2 = cannot decide (public API maps 2 to -1).
+    winner: u256
     reasoning: str
 
 
@@ -95,7 +97,7 @@ prefix or suffix, perfectly parsable by a JSON parser.
             evidence=evidence,
             source_url=source_url,
             has_resolved=False,
-            winner=-1,
+            winner=u256(2),
             reasoning="",
         )
         self.disputes[dispute_id] = dispute
@@ -121,7 +123,7 @@ prefix or suffix, perfectly parsable by a JSON parser.
             raise Exception("Invalid verdict from judge")
 
         dispute.has_resolved = True
-        dispute.winner = winner
+        dispute.winner = u256(winner) if winner >= 0 else u256(2)
         dispute.reasoning = str(verdict["reasoning"])
         self.disputes[dispute_id] = dispute
 
@@ -146,7 +148,8 @@ prefix or suffix, perfectly parsable by a JSON parser.
             "evidence": d.evidence,
             "source_url": d.source_url,
             "has_resolved": d.has_resolved,
-            "winner": d.winner,
+            # Public API keeps -1 for "cannot decide" (stored as 2).
+            "winner": -1 if int(d.winner) == 2 else int(d.winner),
             "reasoning": d.reasoning,
         }
 
