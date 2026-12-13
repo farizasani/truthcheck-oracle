@@ -170,6 +170,6 @@ prefix or suffix, perfectly parsable by a JSON parser.
         return int(self.dispute_count)
 
     @gl.public.view
-    def get_resolved_count(self, resolver_address: str) -> int:
+    def get_resolved_count(self, resolver_address: Address) -> int:
         """How many disputes one address has resolved."""
-        return int(self.resolved_count.get(Address(resolver_address), u256(0)))
+        return int(self.resolved_count.get(resolver_address, u256(0)))
