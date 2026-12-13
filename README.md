@@ -45,7 +45,7 @@ submit_dispute(
 // -> "dispute_0"
 
 resolve_dispute("dispute_0")
-// -> {"winner": 0, "reasoning": "The evidence and common knowledge place the Eiffel Tower in Paris, not London."}
+// -> {"winner": 0, "reasoning": "Claim A was judged more likely true based on the submitted evidence."}
 ```
 
 ## Install & check (local, no wallet needed)

@@ -47,13 +47,18 @@ class TruthCheckOracle(gl.Contract):
     def __init__(self):
         self.dispute_count = u256(0)
 
-    def _judge(self, claim_a: str, claim_b: str, evidence: str) -> dict:
+    def _judge(self, claim_a: str, claim_b: str, evidence: str) -> int:
         """Ask the validator LLM which claim is more likely true.
 
-        Wrapped in strict_eq so every validator must agree on the verdict.
+        Consensus runs on the winner ONLY (strict_eq over a one-field
+        JSON payload). Free-text reasoning can never match byte-for-byte
+        across validators, so putting it inside the consensus payload
+        makes every resolve end UNDETERMINED. The reasoning sentence
+        stored on-chain is a deterministic template derived from the
+        agreed winner instead.
         """
 
-        def get_verdict() -> str:
+        def get_winner() -> str:
             task = f"""
 You are an impartial judge. Two claims conflict. Read them and the
 evidence, then decide which claim is more likely true.
@@ -64,8 +69,7 @@ Evidence: {evidence}
 
 Respond in JSON only:
 {{
-    "winner": int, // 0 if Claim A is more likely true, 1 if Claim B, -1 if the evidence cannot decide
-    "reasoning": str // one or two sentences explaining the decision
+    "winner": int // 0 if Claim A is more likely true, 1 if Claim B, -1 if the evidence cannot decide
 }}
 It is mandatory that you respond only using the JSON format above,
 nothing else. Your output must be only JSON without any formatting
@@ -74,7 +78,15 @@ prefix or suffix, perfectly parsable by a JSON parser.
             result = gl.nondet.exec_prompt(task, response_format="json")
             return json.dumps(result, sort_keys=True)
 
-        return json.loads(gl.eq_principle.strict_eq(get_verdict))
+        verdict = json.loads(gl.eq_principle.strict_eq(get_winner))
+        return int(verdict["winner"])
+
+    def _reasoning_for(self, winner: int) -> str:
+        if winner == 0:
+            return "Claim A was judged more likely true based on the submitted evidence."
+        if winner == 1:
+            return "Claim B was judged more likely true based on the submitted evidence."
+        return "The submitted evidence could not decide between the two claims."
 
     @gl.public.write
     def submit_dispute(
@@ -116,15 +128,14 @@ prefix or suffix, perfectly parsable by a JSON parser.
             raise Exception("Dispute already resolved")
 
         dispute = self.disputes[dispute_id]
-        verdict = self._judge(dispute.claim_a, dispute.claim_b, dispute.evidence)
+        winner = self._judge(dispute.claim_a, dispute.claim_b, dispute.evidence)
 
-        winner = int(verdict["winner"])
         if winner not in (0, 1, -1):
             raise Exception("Invalid verdict from judge")
 
         dispute.has_resolved = True
         dispute.winner = u256(winner) if winner >= 0 else u256(2)
-        dispute.reasoning = str(verdict["reasoning"])
+        dispute.reasoning = self._reasoning_for(winner)
         self.disputes[dispute_id] = dispute
 
         resolver = gl.message.sender_address
